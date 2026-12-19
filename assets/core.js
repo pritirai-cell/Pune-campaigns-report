@@ -450,6 +450,42 @@
     return m;
   }
 
+  // CRM campaign names often carry extra words in the project part ("Kohinoor Avantara Wakad Pune-d-ub",
+  // "Krisala and Hiranandani Hinjewadi Pune-s-n") that the ad report does not ("Kohinoor Avantara Pune-d-ub").
+  // So when the full name has no exact match, leads are matched on the campaign part after the project
+  // (after "Pune", e.g. "d-ub", "s-n", "bpl"), within the same project. "s-" / "search-" in front is ignored.
+  function campSuffix(key) {
+    var t = String(key || '').split('-'), i = t.lastIndexOf('pune');
+    if (i < 0 || i === t.length - 1) return '';
+    t = t.slice(i + 1);
+    if (t.length > 1 && (t[0] === 's' || t[0] === 'search')) t = t.slice(1);
+    return t.join('-');
+  }
+  function campaignResolver(data) {
+    var idx = {};
+    Object.keys(data.campaigns || {}).forEach(function (k) {
+      var c = data.campaigns[k], sx = campSuffix(k);
+      if (!c.p || !sx) return;
+      (idx[c.p + '|' + sx] = idx[c.p + '|' + sx] || []).push(k);
+    });
+    var memo = {};
+    return function (ck, p, ch) {
+      if (!ck || data.campaigns[ck]) return ck;
+      var mk = ck + '|' + p + '|' + ch;
+      if (mk in memo) return memo[mk];
+      var list = idx[p + '|' + campSuffix(ck)] || [];
+      if (list.length > 1) list = list.filter(function (k) { return data.campaigns[k].ch === ch; });
+      if (list.length > 1) {
+        // Still more than one: keep the campaign whose project words overlap most with the CRM name.
+        var words = function (k) { var t = k.split('-'); return t.slice(0, t.lastIndexOf('pune')); };
+        var mine = words(ck), score = function (k) { return words(k).filter(function (w) { return mine.indexOf(w) >= 0; }).length; };
+        var best = Math.max.apply(null, list.map(score));
+        list = list.filter(function (k) { return score(k) === best; });
+      }
+      return (memo[mk] = list.length === 1 ? list[0] : ck);
+    };
+  }
+
   // Builds a filtered fact set. f = { from, to, ch: 'all'|channel id, p: 'all'|project id }
   // Spend on campaigns that belong to no Pune project is left out of every number.
   function facts(data, f) {
@@ -458,7 +494,7 @@
     var chOk = function (ch) { return !f.ch || f.ch === 'all' || f.ch === ch; };
     var known = {}; (data.projects || []).forEach(function (p) { known[p.id] = 1; });
     var pOk = function (p) { return !!p && known[p] && (!f.p || f.p === 'all' || f.p === p); };
-    var spend = [], leads = [], manual = [];
+    var spend = [], leads = [], manual = [], resolve = campaignResolver(data);
     data.spend.forEach(function (r) {
       var c = data.campaigns[r.c]; var ch = c ? c.ch : 'gsearch'; var p = c ? c.p : '';
       if (inR(r.d) && chOk(ch) && pOk(p)) spend.push({ d: r.d, c: r.c, ch: ch, p: p, v: r.v });
@@ -468,8 +504,13 @@
       if (s.excludeTest && (r.f & 1)) return;
       if (s.excludeBroker && (r.f & 2)) return;
       var ch = leadChannel(r, s);
-      if (ch === 'other' || !chOk(ch)) return;
-      leads.push({ d: r.d, ch: ch, c: r.c, p: r.p, st: r.st, q: r.q, dr: r.dr, src: r.src, vis: r.vis, n: r.n });
+      if (ch === 'other') return;
+      var ck = resolve(r.c, r.p, ch), cc = data.campaigns[ck];
+      // A Google lead matched to a Google campaign takes that campaign's channel (Search or Demand Gen),
+      // since the CRM source ("website") does not say which of the two it came from.
+      if (cc && (ch === 'gsearch' || ch === 'gdg') && (cc.ch === 'gsearch' || cc.ch === 'gdg')) ch = cc.ch;
+      if (!chOk(ch)) return;
+      leads.push({ d: r.d, ch: ch, c: ck, p: r.p, st: r.st, q: r.q, dr: r.dr, src: r.src, vis: r.vis, n: r.n });
     });
     (data.manual || []).forEach(function (r) {
       if (inR(r.d) && CH[r.ch] && r.ch !== 'other' && chOk(r.ch) && pOk(r.p)) manual.push(r);
@@ -678,7 +719,7 @@
     fmtDay: fmtDay, fmtDayY: fmtDayY, fmtMonth: fmtMonth, fmtWeek: fmtWeek,
     readTable: readTable, parseDelimited: parseDelimited, decodeBytes: decodeBytes,
     parseSpend: parseSpendAnySheet, parseCRM: parseCRM, mergeSpend: mergeSpend, mergeLeads: mergeLeads,
-    campaignKey: campaignKey, leadChannel: leadChannel, facts: facts, group: group, total: total,
+    campaignKey: campaignKey, campSuffix: campSuffix, campaignResolver: campaignResolver, leadChannel: leadChannel, facts: facts, group: group, total: total,
     periodKey: periodKey, periodsBetween: periodsBetween, periodBounds: periodBounds, periodLabel: periodLabel,
     dataSpan: dataSpan, planTotals: planTotals, planTotalsFor: planTotalsFor, projectPlans: projectPlans, emptyM: emptyM, derive: derive,
     emptyPlan: emptyPlan, campaignStatus: campaignStatus, campaignAlerts: campaignAlerts, defaultAlertRules: defaultAlertRules, defaultProjects: defaultProjects, matchProject: matchProject, projectById: projectById, projectFromName: projectFromName, isGccCity: isGccCity, slug: slug

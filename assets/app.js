@@ -36,12 +36,9 @@
     del: function (k, session) { try { (session ? sessionStorage : localStorage).removeItem(k); } catch (e) { /* ignore */ } }
   };
   function inr(v) { return v == null || !isFinite(v) ? '–' : '₹' + Math.round(v).toLocaleString('en-IN'); }
-  function aedVal(v) { var r = S.data && S.data.settings && +S.data.settings.aedRate; return r > 0 ? v / r : null; }
-  function aedTxt(v) { var a = v == null || !isFinite(v) ? null : aedVal(v); return a == null ? '–' : 'AED ' + Math.round(a).toLocaleString('en-US'); }
-  // INR with AED underneath, for table cells and KPI tiles.
-  function both(v) { return v == null || !isFinite(v) ? '–' : inr(v) + (aedVal(1) == null ? '' : '<span class="aed">' + aedTxt(v) + '</span>'); }
-  function bothInline(v) { return v == null || !isFinite(v) ? '–' : inr(v) + (aedVal(1) == null ? '' : ' (' + aedTxt(v) + ')'); }
-  function aedRound(v) { var a = aedVal(v || 0); return a == null ? '' : Math.round(a); }
+  // Money in INR, for table cells and KPI tiles.
+  function both(v) { return v == null || !isFinite(v) ? '–' : inr(v); }
+  function bothInline(v) { return both(v); }
   function num(v) { return v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('en-IN'); }
   function pct(v, dp) { return v == null || !isFinite(v) ? '–' : (v * 100).toFixed(dp == null ? 1 : dp) + '%'; }
   function todayIST() {
@@ -545,7 +542,7 @@
     periods.slice().reverse().forEach(function (p) {
       var m = byP[p] || C.derive(C.emptyM());
       var cells = leadChs.map(function (c) { var x = byPC[p + '|' + c]; return x ? x.leads : 0; });
-      exportRows.push([C.periodLabel(p, gran, true), Math.round(m.spend), aedRound(m.spend), m.leads].concat(cells, [m.ql, m.qlp == null ? '' : (m.qlp * 100).toFixed(1), m.cpl == null ? '' : Math.round(m.cpl), m.cpql == null ? '' : Math.round(m.cpql), m.sv, m.cpsv == null ? '' : Math.round(m.cpsv), m.eoi, m.bk]));
+      exportRows.push([C.periodLabel(p, gran, true), Math.round(m.spend), m.leads].concat(cells, [m.ql, m.qlp == null ? '' : (m.qlp * 100).toFixed(1), m.cpl == null ? '' : Math.round(m.cpl), m.cpql == null ? '' : Math.round(m.cpql), m.sv, m.cpsv == null ? '' : Math.round(m.cpsv), m.eoi, m.bk]));
       h += '<tr data-period="' + p + '"' + (p === sel ? ' class="sel"' : '') + '><td>' + esc(C.periodLabel(p, gran)) + '</td><td class="n">' + both(m.spend) + '</td><td class="n strong">' + num(m.leads) + '</td>' +
         cells.map(function (v) { return '<td class="n sub">' + num(v) + '</td>'; }).join('') +
         '<td class="n">' + num(m.ql) + '</td><td class="n">' + pct(m.qlp) + '</td><td class="n">' + both(m.cpl) + '</td><td class="n">' + both(m.cpql) + '</td><td class="n">' + num(m.sv) + '</td><td class="n">' + both(m.cpsv) + '</td><td class="n">' + num(m.eoi) + '</td><td class="n">' + num(m.bk) + '</td></tr>';
@@ -555,7 +552,7 @@
     h += '</tbody><tfoot><tr><td>Total</td><td class="n">' + both(T.spend) + '</td><td class="n">' + num(T.leads) + '</td>' + tcells.map(function (v) { return '<td class="n sub">' + num(v) + '</td>'; }).join('') +
       '<td class="n">' + num(T.ql) + '</td><td class="n">' + pct(T.qlp) + '</td><td class="n">' + both(T.cpl) + '</td><td class="n">' + both(T.cpql) + '</td><td class="n">' + num(T.sv) + '</td><td class="n">' + both(T.cpsv) + '</td><td class="n">' + num(T.eoi) + '</td><td class="n">' + num(T.bk) + '</td></tr></tfoot></table></div></section>';
     $('#view').innerHTML = h;
-    S._export = { head: ['Period', 'Spend (INR)', 'Spend (AED)', 'Leads'].concat(leadChs.map(function (c) { return 'Leads ' + CH[c].short; }), ['QL', 'QL %', 'CPL', 'CPQL', 'Site visits', 'CPSV', 'EOI', 'Bookings']), rows: exportRows, name: 'pune-' + S.proj + '-' + gran + '-report.csv' };
+    S._export = { head: ['Period', 'Spend (INR)', 'Leads'].concat(leadChs.map(function (c) { return 'Leads ' + CH[c].short; }), ['QL', 'QL %', 'CPL', 'CPQL', 'Site visits', 'CPSV', 'EOI', 'Bookings']), rows: exportRows, name: 'pune-' + S.proj + '-' + gran + '-report.csv' };
     S._periods = periods;
 
     var labels = periods.map(function (p) { return gran === 'week' ? C.fmtDay(p) : C.periodLabel(p, gran); });
@@ -649,18 +646,10 @@
       var k = sp.c + '|' + sp.d; bySpend[k] = (bySpend[k] || 0) + sp.v; dayTot[sp.d] = (dayTot[sp.d] || 0) + sp.v;
     });
     var camps = list.filter(function (x) { return x.m.spend && x.key !== '(untagged)'; });
-    var cur = S.gridCur || 'both';
-    var cell = function (v) {
-      if (!v) return '·';
-      if (cur === 'inr') return num(v);
-      if (cur === 'aed') return aedTxt(v).replace('AED ', '');
-      return num(v) + (aedVal(1) == null ? '' : '<span class="aed">' + aedTxt(v).replace('AED ', '') + '</span>');
-    };
-    var curNote = cur === 'inr' ? 'Spend in ₹' : cur === 'aed' ? 'Spend in AED' : 'Spend in ₹, AED below';
+    var cell = function (v) { return v ? num(v) : '·'; };
+    var curNote = 'Spend in ₹';
     h += '<section class="panel"><header class="ph"><h2>Date-wise spend by campaign</h2><span class="ph-note">' + curNote + '. ' + (capped ? 'Last 62 days of the range.' : esc(C.fmtDay(r.from)) + ' to ' + esc(C.fmtDayY(r.to)) + '.') + '</span>' +
-      '<span class="push inline-row"><span class="seg seg-sm" role="group" aria-label="Currency">' +
-      [['both', '₹ + AED'], ['inr', '₹'], ['aed', 'AED']].map(function (o) { return '<button class="' + (cur === o[0] ? 'on' : '') + '" data-gridcur="' + o[0] + '">' + o[1] + '</button>'; }).join('') +
-      '</span><button class="btn btn-sm" data-act="exportGrid">Download CSV</button></span></header>';
+      '<span class="push inline-row"><button class="btn btn-sm" data-act="exportGrid">Download CSV</button></span></header>';
     if (!camps.length) h += '<p class="pad muted">No campaign spend in this range.</p>';
     else {
       h += '<div class="tw"><table class="t t-grid"><thead><tr><th class="sticky">Campaign</th>' + (all ? '<th>Project</th>' : '') +
@@ -675,13 +664,13 @@
             return '<td class="n' + (v ? '' : ' zero') + '">' + cell(v) + '</td>';
           }).join('') + '<td class="n strong">' + cell(sum) + '</td></tr>';
         gridTot += sum;
-        line.push(Math.round(sum), aedRound(sum));
+        line.push(Math.round(sum));
         exp.push(line);
       });
       h += '</tbody><tfoot><tr><td class="sticky">Total per day</td>' + (all ? '<td></td>' : '') +
         days.map(function (d) { return '<td class="n">' + cell(dayTot[d] || 0) + '</td>'; }).join('') + '<td class="n">' + cell(gridTot) + '</td></tr></tfoot></table></div>';
-      exp.push(['Total per day', '', ''].concat(days.map(function (d) { return Math.round(dayTot[d] || 0); }), [Math.round(gridTot), aedRound(gridTot)]));
-      S._grid = { head: ['Campaign', 'Project', 'Channel'].concat(days.map(function (d) { return d + ' (INR)'; }), ['Total (INR)', 'Total (AED)']), rows: exp, name: 'pune-' + S.proj + '-campaign-spend-by-date.csv' };
+      exp.push(['Total per day', '', ''].concat(days.map(function (d) { return Math.round(dayTot[d] || 0); }), [Math.round(gridTot)]));
+      S._grid = { head: ['Campaign', 'Project', 'Channel'].concat(days.map(function (d) { return d + ' (INR)'; }), ['Total (INR)']), rows: exp, name: 'pune-' + S.proj + '-campaign-spend-by-date.csv' };
     }
     h += '</section>';
     $('#view').innerHTML = h;
@@ -914,15 +903,12 @@
       arow('staleDays', 'Report behind by (days)', 'Flag the Meta report when it is this many days behind the Google report.') +
       '<p class="small muted">A campaign is also flagged when it stopped spending in the last 3 days.</p></div></section>';
 
-    // currency + project matching
-    h += '<div class="grid-2"><section class="panel"><header class="ph"><h2>Currency</h2></header><div class="pad form">' +
-      '<label><span>Rupees per 1 AED</span><input type="number" min="0" step="0.01" data-setting="aedRate" value="' + esc(s.aedRate) + '"></label>' +
-      '<p class="small muted">Spend is read in INR from the ad reports. AED figures everywhere on the dashboard are INR divided by this rate. Update it when you want the AED view to follow the market.</p></div></section>' +
-      '<section class="panel"><header class="ph"><h2>Project matching</h2><span class="ph-note">Comma-separated words looked for in campaign names and the CRM Project Name / Enquiry. The longest match wins.</span></header><div class="tw"><table class="t"><thead><tr><th>Project</th><th>City</th><th>Keywords</th></tr></thead><tbody>';
+    // project matching
+    h += '<section class="panel"><header class="ph"><h2>Project matching</h2><span class="ph-note">Comma-separated words looked for in campaign names and the CRM Project Name / Enquiry. The longest match wins.</span></header><div class="tw"><table class="t"><thead><tr><th>Project</th><th>City</th><th>Keywords</th></tr></thead><tbody>';
     S.data.projects.forEach(function (p) {
       h += '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.city) + '</td><td><input class="cell kw" data-kw="' + esc(p.id) + '" value="' + esc(p.keywords.join(', ')) + '"></td></tr>';
     });
-    h += '</tbody></table></div><div class="pad form"><p class="small"><strong>Add a project</strong> (new projects in the CRM file are also added automatically)</p><div class="row3"><label><span>Name</span><input id="npName" placeholder="Project name"></label><label><span>City</span><input id="npCity" placeholder="Dubai"></label><label><span>Keywords</span><input id="npKw" placeholder="comma separated"></label></div><div class="actions"><button class="btn btn-sm btn-ink" data-act="addProject">Add project</button></div></div><div class="pad"><div class="actions"><button class="btn btn-sm" data-act="rematch">Re-match campaigns now</button><span class="small muted">Leads are matched when the CRM file is uploaded, so re-upload it after changing keywords.</span></div></div></section></div>';
+    h += '</tbody></table></div><div class="pad form"><p class="small"><strong>Add a project</strong> (new projects in the CRM file are also added automatically)</p><div class="row3"><label><span>Name</span><input id="npName" placeholder="Project name"></label><label><span>City</span><input id="npCity" placeholder="Pune"></label><label><span>Keywords</span><input id="npKw" placeholder="comma separated"></label></div><div class="actions"><button class="btn btn-sm btn-ink" data-act="addProject">Add project</button></div></div><div class="pad"><div class="actions"><button class="btn btn-sm" data-act="rematch">Re-match campaigns now</button><span class="small muted">Leads are matched when the CRM file is uploaded, so re-upload it after changing keywords.</span></div></div></section>';
 
     // campaign -> project
     var keys = Object.keys(S.data.campaigns);
@@ -1066,19 +1052,18 @@
     loadXLSX().then(function (X) {
       var ctx = dlContext(), r = ctx.r;
       var F = C.facts(S.data, { from: r.from, to: r.to, ch: S.filter.ch, p: S.proj });
-      var T = C.total(F), rate = +S.data.settings.aedRate || 0;
-      var A = function (v) { return v == null || !isFinite(v) || !rate ? null : Math.round(v / rate); };
+      var T = C.total(F);
       var R = function (v) { return v == null || !isFinite(v) ? null : Math.round(v); };
       var P = function (v) { return v == null || !isFinite(v) ? null : v; };
-      var MH = ['Spend (INR)', 'Spend (AED)', 'Leads', 'QL', 'QL %', 'CPL (INR)', 'CPL (AED)', 'CPQL (INR)', 'CPQL (AED)', 'Site visits', 'CPSV (INR)', 'CPSV (AED)', 'EOI', 'Bookings'];
-      var mrow = function (m) { return [R(m.spend), A(m.spend), m.leads, m.ql, P(m.qlp), R(m.cpl), A(m.cpl), R(m.cpql), A(m.cpql), m.sv, R(m.cpsv), A(m.cpsv), m.eoi, m.bk]; };
+      var MH = ['Spend (INR)', 'Leads', 'QL', 'QL %', 'CPL (INR)', 'CPQL (INR)', 'Site visits', 'CPSV (INR)', 'EOI', 'Bookings'];
+      var mrow = function (m) { return [R(m.spend), m.leads, m.ql, P(m.qlp), R(m.cpl), R(m.cpql), m.sv, R(m.cpsv), m.eoi, m.bk]; };
       var wb = X.utils.book_new();
-      // Adds a sheet; columns whose header says INR/AED get money format, "%" columns get percent format.
+      // Adds a sheet; columns whose header says INR get money format, "%" columns get percent format.
       var addSheet = function (name, head, rows, firstColWidth) {
         var ws = X.utils.aoa_to_sheet([head].concat(rows));
         var range = X.utils.decode_range(ws['!ref']);
         head.forEach(function (h, ci) {
-          var fmt = /%/.test(h) ? '0.0%' : /INR|AED|Spend|Total/.test(h) ? '#,##0' : null;
+          var fmt = /%/.test(h) ? '0.0%' : /INR|Spend|Total/.test(h) ? '#,##0' : null;
           if (!fmt) return;
           for (var ri = 1; ri <= range.e.r; ri++) { var c = ws[X.utils.encode_cell({ r: ri, c: ci })]; if (c && c.t === 'n') c.z = fmt; }
         });
@@ -1090,16 +1075,16 @@
       var sum = [
         ['Pune Projects · performance report'], [],
         ['Project', ctx.projLabel], ['Dates', ctx.rangeLabel], ['Channel', ctx.chLabel],
-        ['AED rate', rate ? '1 AED = ₹' + rate : 'not set'], ['Data as of', S.data.updatedAt ? new Date(S.data.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : ''],
+        ['Data as of', S.data.updatedAt ? new Date(S.data.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : ''],
         ['Downloaded', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })], [],
-        ['Metric', 'INR', 'AED'],
-        ['Spend', R(T.spend), A(T.spend)], ['Leads', T.leads, null], ['Qualified leads', T.ql, null], ['QL %', P(T.qlp), null],
-        ['CPL', R(T.cpl), A(T.cpl)], ['CPQL', R(T.cpql), A(T.cpql)], ['Site visits', T.sv, null], ['CPSV', R(T.cpsv), A(T.cpsv)],
-        ['EOI', T.eoi, null], ['Bookings', T.bk, null], ['Cost per booking', R(T.cpb), A(T.cpb)]
+        ['Metric', 'INR'],
+        ['Spend', R(T.spend)], ['Leads', T.leads], ['Qualified leads', T.ql], ['QL %', P(T.qlp)],
+        ['CPL', R(T.cpl)], ['CPQL', R(T.cpql)], ['Site visits', T.sv], ['CPSV', R(T.cpsv)],
+        ['EOI', T.eoi], ['Bookings', T.bk], ['Cost per booking', R(T.cpb)]
       ];
       var ws0 = X.utils.aoa_to_sheet(sum);
-      ['B', 'C'].forEach(function (col) { for (var i = 11; i <= 21; i++) { var c = ws0[col + i]; if (c && c.t === 'n') c.z = i === 14 ? '0.0%' : '#,##0'; } });
-      ws0['!cols'] = [{ wch: 20 }, { wch: 34 }, { wch: 14 }];
+      for (var i = 10; i <= 20; i++) { var c0 = ws0['B' + i]; if (c0 && c0.t === 'n') c0.z = i === 13 ? '0.0%' : '#,##0'; }
+      ws0['!cols'] = [{ wch: 20 }, { wch: 34 }];
       X.utils.book_append_sheet(wb, ws0, 'Summary');
 
       // By project (combined view only)
@@ -1134,19 +1119,19 @@
         var c = S.data.campaigns[x.key], m = x.m;
         var name = x.key === '(untagged)' ? (x.ch === 'meta' ? 'Meta leads (no campaign tag in CRM)' : 'Leads with no campaign tag') : (c ? c.name : x.key);
         var cst = stx[x.key];
-        return [name, cst ? (cst.on ? 'On' : 'Off') : '', cst && cst.last ? cst.last : '', projName(x.p), CH[x.ch] ? CH[x.ch].label : x.ch, c ? c.type : '', R(m.spend), A(m.spend), T.spend && m.spend ? m.spend / T.spend : null, m.leads, m.ql, P(m.qlp), m.uq, m.dql, m.tbd,
-          m.leads && m.spend ? R(m.cpl) : null, m.leads && m.spend ? A(m.cpl) : null, m.ql && m.spend ? R(m.cpql) : null, m.ql && m.spend ? A(m.cpql) : null];
+        return [name, cst ? (cst.on ? 'On' : 'Off') : '', cst && cst.last ? cst.last : '', projName(x.p), CH[x.ch] ? CH[x.ch].label : x.ch, c ? c.type : '', R(m.spend), T.spend && m.spend ? m.spend / T.spend : null, m.leads, m.ql, P(m.qlp), m.uq, m.dql, m.tbd,
+          m.leads && m.spend ? R(m.cpl) : null, m.ql && m.spend ? R(m.cpql) : null];
       });
-      crow.push(['Total', '', '', '', '', '', R(T.spend), A(T.spend), 1, T.leads, T.ql, P(T.qlp), T.uq, T.dql, T.tbd, R(T.cpl), A(T.cpl), R(T.cpql), A(T.cpql)]);
-      addSheet('Campaigns', ['Campaign', 'Status', 'Last day with spend', 'Project', 'Channel', 'Type', 'Spend (INR)', 'Spend (AED)', 'Share of spend %', 'Leads', 'QL', 'QL %', 'Unqualified', 'Dead QL', 'TBD', 'CPL (INR)', 'CPL (AED)', 'CPQL (INR)', 'CPQL (AED)'], crow, 44);
+      crow.push(['Total', '', '', '', '', '', R(T.spend), 1, T.leads, T.ql, P(T.qlp), T.uq, T.dql, T.tbd, R(T.cpl), R(T.cpql)]);
+      addSheet('Campaigns', ['Campaign', 'Status', 'Last day with spend', 'Project', 'Channel', 'Type', 'Spend (INR)', 'Share of spend %', 'Leads', 'QL', 'QL %', 'Unqualified', 'Dead QL', 'TBD', 'CPL (INR)', 'CPQL (INR)'], crow, 44);
 
-      // Date-wise spend by campaign, INR and AED
+      // Date-wise spend by campaign, INR
       var days = r.from ? C.dateRange(r.from, r.to) : [];
       var bySp = {}, dayTot = {};
       F.spend.forEach(function (sp) { var k = sp.c + '|' + sp.d; bySp[k] = (bySp[k] || 0) + sp.v; dayTot[sp.d] = (dayTot[sp.d] || 0) + sp.v; });
       var spc = cl.filter(function (x) { return x.m.spend && x.key !== '(untagged)'; });
-      ['INR', 'AED'].forEach(function (cur) {
-        var conv = cur === 'INR' ? R : A, all = 0;
+      ['INR'].forEach(function (cur) {
+        var conv = R, all = 0;
         var rows = spc.map(function (x) {
           var c = S.data.campaigns[x.key], sum = 0;
           var cells = days.map(function (d) { var v = bySp[x.key + '|' + d] || 0; sum += v; return v ? conv(v) : null; });
@@ -1187,7 +1172,7 @@
         pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(22, 20, 15);
         pdf.text('Pune Projects · ' + tabLabel, M, 13);
         pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(110, 106, 98);
-        pdf.text(ctx.projLabel + '  ·  ' + ctx.rangeLabel + '  ·  ' + ctx.chLabel + '  ·  AED at Rs ' + (S.data.settings.aedRate || '-'), M, 18.5);
+        pdf.text(ctx.projLabel + '  ·  ' + ctx.rangeLabel + '  ·  ' + ctx.chLabel, M, 18.5);
         pdf.text('PropertyPistol  ·  page ' + page, PW - M, 13, { align: 'right' });
         pdf.setDrawColor(230, 226, 218); pdf.line(M, 21, PW - M, 21);
       };
@@ -1250,8 +1235,6 @@
       var pr = e.target.closest('[data-preset]');
       if (pr) { S.filter.preset = pr.getAttribute('data-preset'); if (S.filter.preset === 'custom') { var r = range(); S.filter.from = S.filter.from || r.from; S.filter.to = S.filter.to || r.to; } render(); return; }
       if (e.target.closest('[data-alert="open"]')) { showAlerts(true); return; }
-      var gc = e.target.closest('[data-gridcur]');
-      if (gc) { S.gridCur = gc.getAttribute('data-gridcur'); render(); return; }
       var pj = e.target.closest('tr[data-proj]');
       if (pj) { setProj(pj.getAttribute('data-proj')); window.scrollTo(0, 0); return; }
       var mt = e.target.closest('[data-metric]');
@@ -1336,7 +1319,6 @@
       if (t.matches('[data-setting]')) {
         var sk = t.getAttribute('data-setting');
         if (t.type === 'checkbox') S.data.settings[sk] = t.checked;
-        else if (sk === 'aedRate') { var rv = +t.value; if (!(rv > 0)) { toast('Enter a rate above 0.'); render(); return; } S.data.settings.aedRate = rv; }
         else S.data.settings[sk] = t.value.trim();
         saveDraft(); toast('Setting saved.'); render();
       }
